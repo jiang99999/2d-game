@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>Unity WebGL Player | 2DGame</title>
+  <link rel="shortcut icon" href="TemplateData/favicon.ico">
+  <link rel="stylesheet" href="TemplateData/style.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #touch-controls {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+    /* 左侧摇杆 */
+    #joystick-zone {
+      position: absolute;
+      bottom: 80px; left: 30px;
+      width: 160px; height: 160px;
+      pointer-events: auto;
+    }
+    #joystick-base {
+      position: absolute;
+      width: 140px; height: 140px;
+      background: rgba(255,255,255,0.15);
+      border: 3px solid rgba(255,255,255,0.4);
+      border-radius: 50%;
+      left: 10px; top: 10px;
+    }
+    #joystick-thumb {
+      position: absolute;
+      width: 60px; height: 60px;
+      background: rgba(255,255,255,0.5);
+      border: 3px solid rgba(255,255,255,0.8);
+      border-radius: 50%;
+      left: 50px; top: 50px;
+      transform: translate(-50%, -50%);
+    }
+    /* 右侧5按钮：90px间距保证任意按钮圆心距离>=70px */
+    #buttons-zone {
+      position: absolute;
+      bottom: 80px; right: 30px;
+      width: 160px; height: 160px;
+      pointer-events: auto;
+    }
+    .action-btn {
+      position: absolute;
+      width: 70px; height: 70px;
+      background: rgba(255,255,255,0.15);
+      border: 3px solid rgba(255,255,255,0.4);
+      border-radius: 50%;
+      font-family: sans-serif;
+      font-size: 11px;
+      color: rgba(255,255,255,0.8);
+      text-align: center;
+      line-height: 64px;
+      cursor: pointer;
+    }
+    .action-btn:active {
+      background: rgba(255,200,100,0.4);
+      border-color: rgba(255,200,100,0.8);
+    }
+    /* 行1(上): 左=对话 右=物品 */
+    #btn-communication { right: 190px; top: 10px; }
+    #btn-useitem      { right: 80px;  top: 10px; }
+    /* 行2(中): 中=背包 */
+    #btn-openinventory {
+      right: 135px;
+      top: 75px;
+      width: 70px; height: 70px;
+      font-size: 11px;
+    }
+    /* 行3(下): 左=翻滚 右=攻击 */
+    #btn-dodge  { right: 190px; bottom: 10px; }
+    #btn-attack { right: 80px;  bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div id="unity-container" class="unity-desktop">
+    <canvas id="unity-canvas"></canvas>
+    <div id="unity-loading-bar">
+      <div id="unity-logo"></div>
+      <div id="unity-progress-bar-empty">
+        <div id="unity-progress-bar-full"></div>
+      </div>
+    </div>
+    <div id="unity-mobile-warning">
+      WebGL builds are not supported on mobile devices.
+    </div>
+    <div id="unity-footer">
+      <div id="unity-webgl-logo"></div>
+      <div id="unity-fullscreen-button"></div>
+      <div id="unity-build-title">2DGame</div>
+    </div>
+  </div>
+
+  <div id="touch-controls">
+    <div id="joystick-zone">
+      <div id="joystick-base"></div>
+      <div id="joystick-thumb"></div>
+    </div>
+    <div id="buttons-zone">
+      <div class="action-btn" id="btn-communication">对话</div>
+      <div class="action-btn" id="btn-useitem">物品</div>
+      <div class="action-btn" id="btn-openinventory">背包</div>
+      <div class="action-btn" id="btn-dodge">翻滚</div>
+      <div class="action-btn" id="btn-attack">攻击</div>
+    </div>
+  </div>
+
+  <script>
+    var buildUrl = "Build";
+    var loaderUrl = buildUrl + "/2DGameWebGL.loader.js";
+    var config = {
+      dataUrl: buildUrl + "/2DGameWebGL.data",
+      frameworkUrl: buildUrl + "/2DGameWebGL.framework.js",
+      codeUrl: buildUrl + "/2DGameWebGL.wasm",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "DefaultCompany",
+      productName: "2DGame",
+      productVersion: "1.0",
+    };
+    var container = document.querySelector("#unity-container");
+    var canvas = document.querySelector("#unity-canvas");
+    var loadingBar = document.querySelector("#unity-loading-bar");
+    var progressBarFull = document.querySelector("#unity-progress-bar-full");
+    var fullscreenButton = document.querySelector("#unity-fullscreen-button");
+    var mobileWarning = document.querySelector("#unity-mobile-warning");
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      container.className = "unity-mobile";
+      config.devicePixelRatio = 1;
+      mobileWarning.style.display = "block";
+      setTimeout(function() { mobileWarning.style.display = "none"; }, 5000);
+    } else {
+      canvas.style.width = "960px";
+      canvas.style.height = "600px";
+    }
+    loadingBar.style.display = "block";
+    var script = document.createElement("script");
+    script.src = loaderUrl;
+    var unityInstance;
+    script.onload = function() {
+      createUnityInstance(canvas, config, function(progress) {
+        progressBarFull.style.width = 100 * progress + "%";
+      }).then(function(ui) {
+        unityInstance = ui;
+        loadingBar.style.display = "none";
+        fullscreenButton.onclick = function() { unityInstance.SetFullscreen(1); };
+      }).catch(function(message) { alert(message); });
+    };
+    document.body.appendChild(script);
+  </script>
+
+  <script>
+    var MobileInput = {
+      SetMove: function(x, y) {
+        if (unityInstance) {
+          unityInstance.SendMessage("MobileInputPlugin", "SetMove", x.toFixed(4) + "," + y.toFixed(4));
+        }
+      },
+      Attack: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "Attack");
+      },
+      Dodge: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "Dodge");
+      },
+      UseItem: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "UseItem");
+      },
+      OpenInventory: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "OpenInventory");
+      },
+      Communication: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "Communication");
+      },
+      Trade: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "Trade");
+      },
+      CloseInteraction: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "CloseInteraction");
+      },
+      ResetInput: function() {
+        if (unityInstance) unityInstance.SendMessage("MobileInputPlugin", "ResetInput");
+      }
+    };
+
+    function setupBtn(id, method) {
+      var btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener("touchstart", function(e) {
+        e.preventDefault();
+        MobileInput[method]();
+      }, { passive: false });
+      btn.addEventListener("mousedown", function() { MobileInput[method](); });
+    }
+
+    setupBtn("btn-attack", "Attack");
+    setupBtn("btn-dodge", "Dodge");
+    setupBtn("btn-useitem", "UseItem");
+    setupBtn("btn-openinventory", "OpenInventory");
+    setupBtn("btn-communication", "Communication");
+
+    var thumb = document.getElementById("joystick-thumb");
+    var base = document.getElementById("joystick-base");
+    var zone = document.getElementById("joystick-zone");
+    var thumbX = 0, thumbY = 0;
+    var joystickActive = false;
+    var lastTouchId = null;
+    var MAX_DIST = 50;
+
+    function updateThumb(clientX, clientY) {
+      var rect = base.getBoundingClientRect();
+      var centerX = rect.left + rect.width / 2;
+      var centerY = rect.top + rect.height / 2;
+      var dx = clientX - centerX;
+      var dy = clientY - centerY;
+      var dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist > MAX_DIST) {
+        dx = dx / dist * MAX_DIST;
+        dy = dy / dist * MAX_DIST;
+      }
+      thumbX = dx / MAX_DIST;
+      thumbY = dy / MAX_DIST;
+      thumb.style.left = (50 + dx) + "px";
+      thumb.style.top = (50 + dy) + "px";
+      MobileInput.SetMove(thumbX, thumbY);
+    }
+
+    function resetThumb() {
+      thumbX = 0; thumbY = 0;
+      thumb.style.left = "50px";
+      thumb.style.top = "50px";
+      MobileInput.ResetInput();
+    }
+
+    zone.addEventListener("touchstart", function(e) {
+      e.preventDefault();
+      if (lastTouchId !== null) return;
+      var t = e.changedTouches[0];
+      lastTouchId = t.identifier;
+      joystickActive = true;
+      updateThumb(t.clientX, t.clientY);
+    }, { passive: false });
+
+    zone.addEventListener("touchmove", function(e) {
+      e.preventDefault();
+      if (!joystickActive) return;
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var t = e.changedTouches[i];
+        if (t.identifier === lastTouchId) {
+          updateThumb(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    zone.addEventListener("touchend", function(e) {
+      e.preventDefault();
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === lastTouchId) {
+          lastTouchId = null;
+          joystickActive = false;
+          resetThumb();
+          break;
+        }
+      }
+    }, { passive: false });
+
+    zone.addEventListener("touchcancel", function(e) {
+      lastTouchId = null;
+      joystickActive = false;
+      resetThumb();
+    }, { passive: false });
+
+    zone.addEventListener("mousedown", function(e) {
+      joystickActive = true;
+      updateThumb(e.clientX, e.clientY);
+    });
+    document.addEventListener("mousemove", function(e) {
+      if (joystickActive) updateThumb(e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseup", function() {
+      joystickActive = false;
+      resetThumb();
+    });
+  </script>
+</body>
+</html>
